@@ -1,0 +1,5 @@
+*.o
+logpulse
+logpulse_tsan
+loggen
+logs/*.log
