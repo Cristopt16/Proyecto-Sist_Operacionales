@@ -13,26 +13,51 @@ namespace {
 
 struct OpcionesGen {
     long long cantidad = 1000000;
-    int tasa_por_seg = 0; // 0 = maxima velocidad (modo lote)
+    int tasa_por_seg = 0;  // 0 = maxima velocidad (modo lote)
     bool rotar = false;
     long long limite_rotacion = 250000;
     std::string ruta_salida = "logs/access.log";
 };
 
 void mostrar_uso(const char* prog) {
-    std::cerr << "Uso: " << prog << " [-n cantidad] [-r lineas_por_seg] [--rotar] <archivo_salida>\n"
-              << "Ejemplo: " << prog << " -n 1000000 logs/access.log\n";
+    std::cerr << "Uso: " << prog
+              << " [-n cantidad] [-o archivo_salida] [-r lineas_por_seg] [--rotar] [archivo_salida]\n"
+              << "Ejemplos:\n"
+              << "  " << prog << " -n 1000000 logs/access.log\n"
+              << "  " << prog << " -n 1000000 -o logs/access.log\n"
+              << "  " << prog << " -n 10000 -r 500 --rotar -o logs/access.log\n";
+}
+
+bool parsear_ll(const char* texto, long long& valor) {
+    if (texto == nullptr || *texto == '\0') {
+        return false;
+    }
+    char* fin = nullptr;
+    valor = std::strtoll(texto, &fin, 10);
+    return *fin == '\0';
 }
 
 bool parsear_args(int argc, char* argv[], OpcionesGen& opts) {
     for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
-        if (arg == "-n" && i + 1 < argc) {
-            opts.cantidad = std::atoll(argv[++i]);
-            if (opts.cantidad <= 0) return false;
-        } else if (arg == "-r" && i + 1 < argc) {
-            opts.tasa_por_seg = std::atoi(argv[++i]);
-            if (opts.tasa_por_seg < 0) return false;
+        const std::string arg = argv[i];
+        if (arg == "-n") {
+            if (i + 1 >= argc || !parsear_ll(argv[++i], opts.cantidad) || opts.cantidad <= 0) {
+                return false;
+            }
+        } else if (arg == "-o") {
+            if (i + 1 >= argc) {
+                return false;
+            }
+            opts.ruta_salida = argv[++i];
+            if (opts.ruta_salida.empty()) {
+                return false;
+            }
+        } else if (arg == "-r") {
+            long long tasa = 0;
+            if (i + 1 >= argc || !parsear_ll(argv[++i], tasa) || tasa < 0) {
+                return false;
+            }
+            opts.tasa_por_seg = static_cast<int>(tasa);
         } else if (arg == "--rotar") {
             opts.rotar = true;
         } else if (arg == "-h" || arg == "--help") {
@@ -47,7 +72,7 @@ bool parsear_args(int argc, char* argv[], OpcionesGen& opts) {
 }
 
 std::string timestamp_actual() {
-    std::time_t ahora = std::time(nullptr);
+    const std::time_t ahora = std::time(nullptr);
     std::tm tm_local{};
     localtime_r(&ahora, &tm_local);
     char buf[64];
@@ -55,7 +80,7 @@ std::string timestamp_actual() {
     return std::string(buf);
 }
 
-} // namespace
+}  // namespace
 
 int main(int argc, char* argv[]) {
     OpcionesGen opts;
@@ -87,7 +112,8 @@ int main(int argc, char* argv[]) {
     };
 
     const std::vector<int> codigos = {
-        200, 200, 200, 200, 200, 201, 204, 301, 302, 400, 401, 403, 404, 404, 500, 502, 503
+        200, 200, 200, 200, 200, 201, 204, 301, 302,
+        400, 401, 403, 404, 404, 500, 502, 503
     };
 
     const std::vector<std::string> agentes = {
@@ -97,7 +123,7 @@ int main(int argc, char* argv[]) {
         "python-requests/2.31.0"
     };
 
-    std::mt19937_64 rng(42); // Semilla fija para pruebas reproducibles
+    std::mt19937_64 rng(42);  // Semilla fija para pruebas reproducibles
     std::uniform_int_distribution<std::size_t> dist_ip(0, ips.size() - 1);
     std::uniform_int_distribution<std::size_t> dist_met(0, metodos.size() - 1);
     std::uniform_int_distribution<std::size_t> dist_url(0, urls_base.size() - 1);
@@ -109,15 +135,15 @@ int main(int argc, char* argv[]) {
     std::uniform_real_distribution<double> dist_tiempo_rapido(0.002, 0.150);
     std::uniform_real_distribution<double> dist_tiempo_lento(0.450, 2.800);
 
-    std::ofstream out(opts.ruta_salida, std::ios::out | std::ios::trunc);
+    // Buffer amplio de salida declarado antes del ofstream para garantizar vida util
+    std::vector<char> file_buf(1 << 20);
+    std::ofstream out;
+    out.rdbuf()->pubsetbuf(file_buf.data(), static_cast<std::streamsize>(file_buf.size()));
+    out.open(opts.ruta_salida, std::ios::out | std::ios::trunc);
     if (!out.is_open()) {
         std::cerr << "Error: no se pudo abrir " << opts.ruta_salida << "\n";
         return 1;
     }
-
-    // Buffer amplio de salida para escribir 1M de lineas en menos de 1 segundo
-    std::vector<char> file_buf(1 << 20);
-    out.rdbuf()->pubsetbuf(file_buf.data(), static_cast<std::streamsize>(file_buf.size()));
 
     std::string ts = timestamp_actual();
     long long escritas_archivo = 0;
@@ -128,7 +154,7 @@ int main(int argc, char* argv[]) {
             ts = timestamp_actual();
         }
 
-        int tipo = dist_anomalia(rng);
+        const int tipo = dist_anomalia(rng);
         if (tipo == 1) {
             // 1% lineas malformadas para validar resiliencia
             out << "LINEA_CORRUPTA_SIN_FORMATO_VALIDO_" << i << "\n";
@@ -137,13 +163,14 @@ int main(int argc, char* argv[]) {
             const std::string& metodo = metodos[dist_met(rng)];
             const std::string& url = urls_base[dist_url(rng)];
             const std::string& query = queries[dist_qry(rng)];
-            int codigo = codigos[dist_cod(rng)];
-            int bytes = (codigo == 204 || codigo == 304) ? 0 : dist_bytes(rng);
+            const int codigo = codigos[dist_cod(rng)];
+            const int bytes = (codigo == 204 || codigo == 304) ? 0 : dist_bytes(rng);
             const std::string& agente = agentes[dist_agt(rng)];
 
-            double tiempo = (url == "/api/v1/reportes/pesado" || url == "/api/v1/checkout")
-                                ? dist_tiempo_lento(rng)
-                                : dist_tiempo_rapido(rng);
+            const double tiempo =
+                (url == "/api/v1/reportes/pesado" || url == "/api/v1/checkout")
+                    ? dist_tiempo_lento(rng)
+                    : dist_tiempo_rapido(rng);
 
             char linea[512];
             if (tipo == 2) {
@@ -166,7 +193,8 @@ int main(int argc, char* argv[]) {
 
         if (opts.rotar && escritas_archivo >= opts.limite_rotacion && (i + 1) < opts.cantidad) {
             out.close();
-            std::string nombre_rotado = opts.ruta_salida + "." + std::to_string(indice_rotacion++);
+            const std::string nombre_rotado =
+                opts.ruta_salida + "." + std::to_string(indice_rotacion++);
             std::rename(opts.ruta_salida.c_str(), nombre_rotado.c_str());
             out.open(opts.ruta_salida, std::ios::out | std::ios::trunc);
             if (!out.is_open()) {
