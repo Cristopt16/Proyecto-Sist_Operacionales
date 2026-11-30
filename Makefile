@@ -5,17 +5,21 @@ LDFLAGS := -pthread
 
 HEADERS := $(wildcard include/*.hpp)
 LOGGEN_SRC := src/loggen.cpp
-LOGPULSE_SRC := $(filter-out $(LOGGEN_SRC),$(wildcard src/*.cpp))
+BENCH_SRC := src/benchmark.cpp
+LOGPULSE_SRC := $(filter-out $(LOGGEN_SRC) $(BENCH_SRC),$(wildcard src/*.cpp))
 LOGPULSE_OBJ := $(LOGPULSE_SRC:.cpp=.o)
 
-.PHONY: all gen run clean tsan valgrind
+.PHONY: all gen run bench clean tsan valgrind
 
-all: logpulse loggen
+all: logpulse loggen bench_logpulse
 
 logpulse: $(LOGPULSE_OBJ)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
 
 loggen: $(LOGGEN_SRC)
+	$(CXX) $(CXXFLAGS) -o $@ $< $(LDFLAGS)
+
+bench_logpulse: $(BENCH_SRC)
 	$(CXX) $(CXXFLAGS) -o $@ $< $(LDFLAGS)
 
 src/%.o: src/%.cpp $(HEADERS)
@@ -27,6 +31,9 @@ gen: loggen
 run: logpulse
 	./logpulse -m lote -t 4 logs/access.log
 
+bench: all
+	./scripts/benchmark.sh
+
 tsan: logpulse_tsan
 
 logpulse_tsan: $(LOGPULSE_SRC) $(HEADERS)
@@ -36,4 +43,4 @@ valgrind: logpulse
 	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes ./logpulse -m lote -t 4 logs/access.log
 
 clean:
-	rm -f *.o src/*.o logpulse logpulse_tsan loggen
+	rm -f *.o src/*.o logpulse logpulse_tsan loggen bench_logpulse

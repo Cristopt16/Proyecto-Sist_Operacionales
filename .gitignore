@@ -2,4 +2,5 @@
 logpulse
 logpulse_tsan
 loggen
+bench_logpulse
 logs/*.log

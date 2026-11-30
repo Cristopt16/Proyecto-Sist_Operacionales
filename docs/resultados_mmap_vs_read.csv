@@ -1,0 +1,3 @@
+metodo,tiempo_s,lineas,lineas_por_s,ru_minflt,ru_majflt,vm_rss_kb
+mmap_madv_sequential,0.008146,1000000,122760118.87,135,0,130388
+open_read_64kib,0.012620,1000000,79239070.38,18,0,3936
