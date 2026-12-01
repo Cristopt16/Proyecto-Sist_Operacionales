@@ -1,45 +1,8 @@
 #include "modulos.hpp"
 
 #include <algorithm>
-#include <cstddef>
-#include <cstdint>
-#include <string>
-#include <unordered_map>
-#include <utility>
-#include <vector>
 
 namespace logpulse {
-
-namespace {
-
-std::vector<EntradaRanking> construir_top_n(
-    const std::unordered_map<std::string, std::uint64_t>& conteos,
-    std::size_t top_n) {
-    std::vector<EntradaRanking> ranking;
-    if (top_n == 0 || conteos.empty()) {
-        return ranking;
-    }
-
-    ranking.reserve(conteos.size());
-    for (const auto& [clave, conteo] : conteos) {
-        ranking.push_back(EntradaRanking{clave, conteo});
-    }
-
-    std::sort(ranking.begin(), ranking.end(),
-              [](const EntradaRanking& a, const EntradaRanking& b) {
-                  if (a.conteo != b.conteo) {
-                      return a.conteo > b.conteo;
-                  }
-                  return a.clave < b.clave;
-              });
-
-    if (ranking.size() > top_n) {
-        ranking.resize(top_n);
-    }
-    return ranking;
-}
-
-}  // namespace
 
 void AcumuladorMetricas::registrar_valido(const RegistroLog& registro) {
     ++lineas_validas_;
@@ -82,9 +45,9 @@ void AcumuladorMetricas::fusionar(const AcumuladorMetricas& otro) {
 
 ResumenMetricas AcumuladorMetricas::generar_resumen(std::size_t top_n) const {
     ResumenMetricas res;
+    res.total_lineas = lineas_validas_ + lineas_malformadas_;
     res.lineas_validas = lineas_validas_;
     res.lineas_malformadas = lineas_malformadas_;
-    res.total_lineas = lineas_validas_ + lineas_malformadas_;
     res.total_bytes = total_bytes_;
     res.errores_4xx = errores_4xx_;
     res.errores_5xx = errores_5xx_;
@@ -93,8 +56,25 @@ ResumenMetricas AcumuladorMetricas::generar_resumen(std::size_t top_n) const {
         res.conteo_por_codigo[codigo] = cant;
     }
 
-    res.top_ips = construir_top_n(conteo_ips_, top_n);
-    res.top_rutas = construir_top_n(conteo_rutas_, top_n);
+    auto construir_top = [top_n](const std::unordered_map<std::string, std::uint64_t>& mapa) {
+        std::vector<EntradaRanking> ranking;
+        ranking.reserve(mapa.size());
+        for (const auto& [clave, cant] : mapa) {
+            ranking.push_back(EntradaRanking{clave, cant});
+        }
+        std::sort(ranking.begin(), ranking.end(),
+                  [](const EntradaRanking& a, const EntradaRanking& b) {
+                      if (a.conteo != b.conteo) return a.conteo > b.conteo;
+                      return a.clave < b.clave;
+                  });
+        if (ranking.size() > top_n) {
+            ranking.resize(top_n);
+        }
+        return ranking;
+    };
+
+    res.top_ips = construir_top(conteo_ips_);
+    res.top_rutas = construir_top(conteo_rutas_);
 
     return res;
 }
