@@ -1,5 +1,5 @@
+logs/
 *.o
-logpulse
-logpulse_tsan
+*.exe
 loggen
-logs/*.log
+logpulse

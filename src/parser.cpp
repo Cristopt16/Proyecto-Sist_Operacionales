@@ -1,4 +1,5 @@
 #include "modulos.hpp"
+
 #include <charconv>
 #include <cstdlib>
 
@@ -29,9 +30,7 @@ bool parsear_uint64(std::string_view sv, std::uint64_t& valor) {
 }
 
 bool parsear_double(std::string_view sv, double& valor) {
-    if (sv.empty()) return false;
-    // Copia a buffer corto terminado en nulo para compatibilidad total con libstdc++
-    if (sv.size() >= 64) return false;
+    if (sv.empty() || sv.size() >= 64) return false;
     char buf[64];
     for (std::size_t i = 0; i < sv.size(); ++i) {
         buf[i] = sv[i];
@@ -43,18 +42,18 @@ bool parsear_double(std::string_view sv, double& valor) {
     return fin == buf + sv.size() && valor >= 0.0;
 }
 
-} // namespace
+}  // namespace
 
-bool parsear_linea(std::string_view linea, RegistroLog& salida) {
+bool parsear_linea(std::string_view linea, RegistroLog& registro) {
     linea = recortar_espacios(linea);
     if (linea.empty()) return false;
 
-    // 1. Extraer IP (primer token hasta el primer espacio)
+    // 1. Extraer IP
     std::size_t pos_espacio = linea.find(' ');
     if (pos_espacio == std::string_view::npos || pos_espacio == 0) return false;
     std::string_view ip_sv = linea.substr(0, pos_espacio);
 
-    // 2. Extraer fecha/hora entre '[' y ']'
+    // 2. Extraer timestamp entre '[' y ']'
     std::size_t pos_corchete_ini = linea.find('[', pos_espacio);
     if (pos_corchete_ini == std::string_view::npos) return false;
     std::size_t pos_corchete_fin = linea.find(']', pos_corchete_ini + 1);
@@ -62,7 +61,7 @@ bool parsear_linea(std::string_view linea, RegistroLog& salida) {
     std::string_view fecha_sv = linea.substr(pos_corchete_ini + 1, pos_corchete_fin - pos_corchete_ini - 1);
     if (fecha_sv.empty()) return false;
 
-    // 3. Extraer peticion entre comillas: "METODO /ruta?query HTTP/1.1"
+    // 3. Extraer metodo y ruta entre comillas: "METODO /ruta?query HTTP/1.1"
     std::size_t pos_comilla_ini = linea.find('"', pos_corchete_fin + 1);
     if (pos_comilla_ini == std::string_view::npos) return false;
     std::size_t pos_comilla_fin = linea.find('"', pos_comilla_ini + 1);
@@ -85,14 +84,14 @@ bool parsear_linea(std::string_view linea, RegistroLog& salida) {
                                     : url_completa.substr(0, pos_query);
     if (url_base.empty()) return false;
 
-    // 4. Extraer codigo HTTP y bytes despues de la segunda comilla
+    // 4. Extraer codigo HTTP y bytes tras la segunda comilla
     std::string_view cola = recortar_espacios(linea.substr(pos_comilla_fin + 1));
     std::size_t sp_cod = cola.find(' ');
     if (sp_cod == std::string_view::npos) return false;
     std::string_view codigo_sv = cola.substr(0, sp_cod);
 
-    int codigo_http = 0;
-    if (!parsear_entero(codigo_sv, codigo_http) || codigo_http < 100 || codigo_http > 599) {
+    int codigo_estado = 0;
+    if (!parsear_entero(codigo_sv, codigo_estado) || codigo_estado < 100 || codigo_estado > 599) {
         return false;
     }
 
@@ -109,27 +108,28 @@ bool parsear_linea(std::string_view linea, RegistroLog& salida) {
         return false;
     }
 
-    // 5. Extraer $request_time opcional tras la ultima comilla de la linea
-    double tiempo_resp = 0.0;
-    bool tiene_tiempo = false;
+    // 5. Extraer latencia opcional tras la ultima comilla (en ms o segundos segun el log)
+    double latencia_ms = 0.0;
     std::size_t ultima_comilla = linea.rfind('"');
     if (ultima_comilla != std::string_view::npos && ultima_comilla > pos_comilla_fin) {
         std::string_view final_sv = recortar_espacios(linea.substr(ultima_comilla + 1));
-        if (!final_sv.empty() && parsear_double(final_sv, tiempo_resp)) {
-            tiene_tiempo = true;
+        if (!final_sv.empty()) {
+            double valor_tiempo = 0.0;
+            if (parsear_double(final_sv, valor_tiempo)) {
+                latencia_ms = valor_tiempo;
+            }
         }
     }
 
-    salida.ip.assign(ip_sv.data(), ip_sv.size());
-    salida.fecha_hora.assign(fecha_sv.data(), fecha_sv.size());
-    salida.metodo.assign(metodo_sv.data(), metodo_sv.size());
-    salida.url.assign(url_base.data(), url_base.size());
-    salida.codigo_http = codigo_http;
-    salida.bytes = bytes;
-    salida.tiempo_respuesta = tiempo_resp;
-    salida.tiene_tiempo = tiene_tiempo;
+    registro.ip.assign(ip_sv.data(), ip_sv.size());
+    registro.timestamp.assign(fecha_sv.data(), fecha_sv.size());
+    registro.metodo.assign(metodo_sv.data(), metodo_sv.size());
+    registro.ruta.assign(url_base.data(), url_base.size());
+    registro.codigo_estado = codigo_estado;
+    registro.bytes = bytes;
+    registro.latencia_ms = latencia_ms;
 
     return true;
 }
 
-} // namespace logpulse
+}  // namespace logpulse
