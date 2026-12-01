@@ -8,7 +8,9 @@
 #include "buffer.hpp"
 #include "modulos.hpp"
 #include "tipos.hpp"
+#include "vivo.hpp"
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <chrono>
@@ -89,8 +91,16 @@ void hilo_parseador(BufferAcotado& buffer, AcumuladorMetricas& acc) {
 
 // Procesa un archivo con 1 lector + n parseadores y fusiona el resultado en 'total'.
 bool procesar_archivo(const std::string& ruta, int n, AcumuladorMetricas& total) {
-    // Pre-chequeo: evita lanzar hilos si el archivo no es legible
-    // (asi ningun parseador queda bloqueado esperando pildoras que nunca llegan).
+    // Pre-chequeo: evita lanzar hilos si el archivo no existe, no es regular o no es legible.
+    struct stat st {};
+    if (stat(ruta.c_str(), &st) != 0) {
+        std::perror(("No se puede acceder a '" + ruta + "'").c_str());
+        return false;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        std::cerr << "Error: '" << ruta << "' no es un archivo regular\n";
+        return false;
+    }
     if (access(ruta.c_str(), R_OK) != 0) {
         std::perror(("No se puede leer '" + ruta + "'").c_str());
         return false;
@@ -107,13 +117,26 @@ bool procesar_archivo(const std::string& ruta, int n, AcumuladorMetricas& total)
     }
 
     bool lector_ok = false;
-    std::thread lector([&]() { lector_ok = leer_archivo_lote(ruta, buffer, n); });
+    std::thread lector([&]() {
+        lector_ok = leer_archivo_lote(ruta, buffer, n);
+        if (!lector_ok) {
+            // Garantiza que los parseadores terminen si leer_archivo_lote falla antes de enviar pildoras.
+            for (int i = 0; i < n; ++i) {
+                buffer.producir(ItemBuffer{"", true});
+            }
+        }
+    });
 
     lector.join();
     for (auto& t : parseadores) t.join();
 
+    if (!lector_ok) {
+        std::cerr << "Error al leer '" << ruta << "' en modo lote\n";
+        return false;
+    }
+
     for (const auto& acc : locales) total.fusionar(acc);  // un solo hilo: sin carreras
-    return lector_ok;
+    return true;
 }
 
 void imprimir_ranking(const char* titulo, const std::vector<EntradaRanking>& v) {
@@ -150,8 +173,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (op.modo == "vivo") {
-        std::cerr << "El modo vivo aun no esta disponible (Fase 2).\n";
-        return 2;
+        return ejecutar_modo_vivo(op.archivos, op.hilos);
     }
 
     const auto inicio = std::chrono::steady_clock::now();

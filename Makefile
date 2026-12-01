@@ -2,18 +2,19 @@ CXX := g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -pedantic -O2 -Iinclude -pthread
 TSAN_CXXFLAGS := -std=c++17 -Wall -Wextra -pedantic -fsanitize=thread -g -O1 -Iinclude -pthread
 LDFLAGS := -pthread
+UI_LDFLAGS := -lncurses
 
 HEADERS := $(wildcard include/*.hpp)
 LOGGEN_SRC := src/loggen.cpp
 LOGPULSE_SRC := $(filter-out $(LOGGEN_SRC),$(wildcard src/*.cpp))
 LOGPULSE_OBJ := $(LOGPULSE_SRC:.cpp=.o)
 
-.PHONY: all gen run clean tsan valgrind
+.PHONY: all gen run run-vivo clean tsan valgrind
 
 all: logpulse loggen
 
 logpulse: $(LOGPULSE_OBJ)
-	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS) $(UI_LDFLAGS)
 
 loggen: $(LOGGEN_SRC)
 	$(CXX) $(CXXFLAGS) -o $@ $< $(LDFLAGS)
@@ -27,10 +28,13 @@ gen: loggen
 run: logpulse
 	./logpulse -m lote -t 4 logs/access.log
 
+run-vivo: logpulse
+	./logpulse -m vivo -t 4 logs/access.log
+
 tsan: logpulse_tsan
 
 logpulse_tsan: $(LOGPULSE_SRC) $(HEADERS)
-	$(CXX) $(TSAN_CXXFLAGS) -o $@ $(LOGPULSE_SRC) $(LDFLAGS)
+	$(CXX) $(TSAN_CXXFLAGS) -o $@ $(LOGPULSE_SRC) $(LDFLAGS) $(UI_LDFLAGS)
 
 valgrind: logpulse
 	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes ./logpulse -m lote -t 4 logs/access.log
