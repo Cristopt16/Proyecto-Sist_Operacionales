@@ -8,6 +8,7 @@
 #include "buffer.hpp"
 #include "modulos.hpp"
 #include "tipos.hpp"
+#include "vivo.hpp"
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -172,8 +173,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (op.modo == "vivo") {
-        std::cerr << "El modo vivo aun no esta disponible (Fase 2).\n";
-        return 2;
+        return ejecutar_modo_vivo(op.archivos, op.hilos);
     }
 
     const auto inicio = std::chrono::steady_clock::now();
