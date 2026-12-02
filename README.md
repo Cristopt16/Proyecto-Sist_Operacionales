@@ -6,8 +6,8 @@ Proyecto de Sistemas Operativos implementado en C++17 bajo arquitectura Producto
 
 ## Integrantes
 * **Sebastian Cortes Parra** (`@IndioTactico`) — Generador de logs (`loggen`), parser de líneas, acumulador de métricas, lectura en vivo (`inotify` + rotación) y exportación a CSV.
-* **[Santiago Alvarez Torres]** (`@santiagoalvarezt4-creator`) — Buffer acotado sincronizado (`mutex` + `condition_variable`), lectura por lotes (`mmap`/archivo) y gestión de hilos consumidores.
-* **[Nombre Integrante 3]** (`@usuario3`) — Interfaz CLI (`main`), manejo de señales POSIX (`SIGINT`/`SIGTERM`), vista en vivo / tablero y pruebas de rendimiento.
+* **Santiago Alvarez Torres** (`@santiagoalvarezt4-creator`) — Buffer acotado sincronizado (`mutex` + `condition_variable`), lectura por lotes (`mmap`/archivo) y gestión de hilos consumidores.
+* **Cristian Daniel Fernandez Robayo** (`@Cristopt16`) — Interfaz CLI (`main`), manejo de señales POSIX (`SIGINT`/`SIGTERM`), vista en vivo / tablero y pruebas de rendimiento.
 
 ## Requisitos y Compilación
 * **Sistema operativo:** Linux (o Windows con WSL2 / Ubuntu).
