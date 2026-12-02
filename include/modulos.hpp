@@ -4,6 +4,7 @@
 #include "buffer.hpp"
 #include "tipos.hpp"
 
+#include <csignal>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -31,9 +32,18 @@ private:
 };
 
 bool parsear_linea(std::string_view linea, RegistroLog& registro);
+
 bool leer_archivo_lote(const std::string& ruta_archivo,
                        BufferAcotado& buffer,
                        int num_consumidores);
+
+bool leer_archivo_vivo(const std::string& ruta_archivo,
+                       BufferAcotado& buffer,
+                       int num_consumidores,
+                       const volatile std::sig_atomic_t& detener);
+
+bool exportar_resumen_csv(const std::string& ruta_csv,
+                          const ResumenMetricas& resumen);
 
 }  // namespace logpulse
 
